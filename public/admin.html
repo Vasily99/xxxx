@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>自助拍照报纸（管理员界面）</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f4;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            flex-direction: column;
+        }
+        .container {
+            text-align: center;
+            background-color: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+            width: 90%;
+            max-width: 800px;
+        }
+        h1 {
+            color: #333;
+        }
+        .upload-section {
+            margin-bottom: 20px;
+        }
+        input[type="file"] {
+            padding: 10px;
+            font-size: 16px;
+            border-radius: 5px;
+            border: 1px solid #ccc;
+            margin-top: 10px;
+        }
+        .paper {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            aspect-ratio: 1 / 1.4142;
+            background-color: #f9f9f9;
+            border: 1px solid #ccc;
+            margin-top: 20px;
+            box-sizing: border-box;
+            overflow: hidden;
+            background-size: cover;
+            background-position: center;
+        }
+        .photo {
+            position: absolute;
+            display: none;
+            border: 2px dashed #666;
+            cursor: move;
+            border-radius: 8px;
+            box-sizing: border-box;
+        }
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            margin-top: 10px;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>自助拍照报纸（管理员界面）</h1>
+        <p>上传报纸底板，设置照片区域。配置将同步到所有用户。</p>
+
+        <!-- 上传报纸底板 -->
+        <div class="upload-section">
+            <h3>上传报纸底板</h3>
+            <input type="file" id="backgroundImage" accept="image/*">
+            <button id="removeBackground" class="hidden">删除报纸底板</button>
+        </div>
+
+        <!-- 上传照片 -->
+        <div class="upload-section">
+            <h3>设置照片区域</h3>
+            <button id="uploadImage">上传示例照片（用于调整区域）</button>
+            <button id="openCamera">用相机拍摄示例（用于调整区域）</button>
+            <button id="cancelPhoto" class="hidden">取消示例照片</button>
+            <button id="saveSettings" class="hidden">保存照片区域设置</button>
+        </div>
+
+        <!-- 显示报纸 -->
+        <div class="paper hidden" id="paper">
+            <img id="uploadedBackground" src="" alt="上传的报纸底板" style="display:none;">
+            <img id="uploadedImage" class="photo" src="" alt="示例照片">
+        </div>
+    </div>
+
+    <script>
+        const backgroundInput = document.getElementById('backgroundImage');
+        const removeBackgroundButton = document.getElementById('removeBackground');
+        const uploadedBackground = document.getElementById('uploadedBackground');
+        const uploadedImage = document.getElementById('uploadedImage');
+        const uploadImageButton = document.getElementById('uploadImage');
+        const openCameraButton = document.getElementById('openCamera');
+        const cancelPhotoButton = document.getElementById('cancelPhoto');
+        const saveSettingsButton = document.getElementById('saveSettings');
+        const paper = document.getElementById('paper');
+
+        const tempCanvas = document.createElement('canvas');
+        const tempCtx = tempCanvas.getContext('2d');
+
+        // 调整纸张比例
+        function updatePaperAspect() {
+            if (uploadedBackground.naturalWidth && uploadedBackground.naturalHeight) {
+                paper.style.aspectRatio = `${uploadedBackground.naturalWidth} / ${uploadedBackground.naturalHeight}`;
+            }
+        }
+
+        // 从服务器加载配置
+        async function loadConfig() {
+            try {
+                const res = await fetch('/config');
+                const config = await res.json();
+                if (config.background) {
+                    uploadedBackground.src = config.background;
+                    uploadedBackground.style.display = 'none';
+                    paper.style.backgroundImage = `url(${config.background})`;
+                    paper.classList.remove('hidden');
+                    removeBackgroundButton.classList.remove('hidden');
+                    uploadedBackground.onload = updatePaperAspect;
+                }
+                if (config.box) {
+                    uploadedImage.style.left = (config.box.left * 100) + '%';
+                    uploadedImage.style.top = (config.box.top * 100) + '%';
+                    uploadedImage.style.width = (config.box.width * 100) + '%';
+                    uploadedImage.style.height = (config.box.height * 100) + '%';
+                } else {
+                    // 默认区域
+                    uploadedImage.style.left = '30%';
+                    uploadedImage.style.top = '20%';
+                    uploadedImage.style.width = '40%';
+                    uploadedImage.style.height = '40%';
+                }
+            } catch (err) {
+                console.error('加载配置失败:', err);
+            }
+        }
+
+        // 页面加载时获取配置
+        document.addEventListener('DOMContentLoaded', loadConfig);
+
+        // 上传报纸底板
+        backgroundInput.addEventListener('change', function(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const formData = new FormData();
+            formData.append('background', file);
+            fetch('/upload-background', {
+                method: 'POST',
+                body: formData
+            }).then(res => res.json()).then(data => {
+                console.log('底板上传成功:', data.filePath);
+                uploadedBackground.src = data.filePath;
+                uploadedBackground.style.display = 'none';
+                paper.style.backgroundImage = `url(${data.filePath})`;
+                paper.classList.remove('hidden');
+                removeBackgroundButton.classList.remove('hidden');
+                uploadedBackground.onload = updatePaperAspect;
+                // 重新加载配置
+                loadConfig();
+            }).catch(err => {
+                console.error('底板上传失败:', err);
+            });
+        });
+
+        // 删除报纸底板
+        removeBackgroundButton.addEventListener('click', async function() {
+            const currentBg = uploadedBackground.src;
+            if (currentBg) {
+                const filePath = currentBg.split(location.origin)[1];
+                try {
+                    await fetch('/delete-file', {
+                        method: 'DELETE',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ filePath })
+                    });
+                    paper.style.backgroundImage = '';
+                    uploadedBackground.src = '';
+                    paper.classList.add('hidden');
+                    removeBackgroundButton.classList.add('hidden');
+                    uploadedImage.style.display = 'none';
+                    saveSettingsButton.classList.add('hidden');
+                    cancelPhotoButton.classList.add('hidden');
+                    // 重新加载配置
+                    loadConfig();
+                } catch (err) {
+                    console.error('删除底板失败:', err);
+                }
+            }
+        });
+
+        // 上传示例照片
+        uploadImageButton.addEventListener('click', function() {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = 'image/*';
+            input.click();
+            input.addEventListener('change', function(event) {
+                const file = event.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    uploadedImage.src = e.target.result;
+                    uploadedImage.style.display = 'block';
+                    saveSettingsButton.classList.remove('hidden');
+                    cancelPhotoButton.classList.remove('hidden');
+                };
+                reader.readAsDataURL(file);
+            });
+        });
+
+        // 打开相机拍摄示例
+        openCameraButton.addEventListener('click', function() {
+            navigator.mediaDevices.getUserMedia({ video: true })
+                .then(function(stream) {
+                    const video = document.createElement('video');
+                    video.srcObject = stream;
+                    video.play();
+                    document.body.appendChild(video);
+                    openCameraButton.classList.add('hidden');
+                    const snapshotButton = document.createElement('button');
+                    snapshotButton.textContent = '拍照（用于设置区域）';
+                    document.body.appendChild(snapshotButton);
+                    snapshotButton.addEventListener('click', function() {
+                        tempCanvas.width = video.videoWidth;
+                        tempCanvas.height = video.videoHeight;
+                        tempCtx.drawImage(video, 0, 0, tempCanvas.width, tempCanvas.height);
+                        const imageUrl = tempCanvas.toDataURL('image/png');
+                        uploadedImage.src = imageUrl;
+                        uploadedImage.style.display = 'block';
+                        saveSettingsButton.classList.remove('hidden');
+                        cancelPhotoButton.classList.remove('hidden');
+                        video.pause();
+                        stream.getTracks().forEach(t => t.stop());
+                        document.body.removeChild(video);
+                        document.body.removeChild(snapshotButton);
+                        openCameraButton.classList.remove('hidden');
+                    });
+                })
+                .catch(function(error) {
+                    console.error('摄像头访问失败:', error);
+                });
+        });
+
+        // 取消示例照片
+        cancelPhotoButton.addEventListener('click', function() {
+            uploadedImage.style.display = 'none';
+            saveSettingsButton.classList.add('hidden');
+            cancelPhotoButton.classList.add('hidden');
+        });
+
+        // 拖动和缩放逻辑
+        let isDragging = false;
+        let isResizing = false;
+        let startX, startY, startWidth, startHeight, startLeft, startTop;
+        let resizeDir;
+        const resizeMargin = 20;
+
+        uploadedImage.addEventListener('mousedown', function (e) {
+            if (uploadedImage.style.display === 'none') return;
+            const rect = uploadedImage.getBoundingClientRect();
+            const paperRect = paper.getBoundingClientRect();
+            const offsetX = e.clientX - rect.left;
+            const offsetY = e.clientY - rect.top;
+            resizeDir = '';
+            if (offsetY < resizeMargin) resizeDir += 'n';
+            else if (rect.height - offsetY < resizeMargin) resizeDir += 's';
+            if (offsetX < resizeMargin) resizeDir += 'w';
+            else if (rect.width - offsetX < resizeMargin) resizeDir += 'e';
+
+            if (resizeDir) {
+                isResizing = true;
+            } else {
+                isDragging = true;
+            }
+            startX = e.clientX;
+            startY = e.clientY;
+            startWidth = rect.width;
+            startHeight = rect.height;
+            startLeft = rect.left - paperRect.left;
+            startTop = rect.top - paperRect.top;
+            document.addEventListener('mousemove', onMouseMove);
+            document.addEventListener('mouseup', onMouseUp);
+            e.preventDefault();
+        });
+
+        function onMouseMove(e) {
+            const paperRect = paper.getBoundingClientRect();
+            const paperWidth = paperRect.width;
+            const paperHeight = paperRect.height;
+            const dx = e.clientX - startX;
+            const dy = e.clientY - startY;
+            if (isDragging) {
+                let newLeft = startLeft + dx;
+                let newTop = startTop + dy;
+                newLeft = Math.max(0, Math.min(paperWidth - startWidth, newLeft));
+                newTop = Math.max(0, Math.min(paperHeight - startHeight, newTop));
+                uploadedImage.style.left = (newLeft / paperWidth * 100) + '%';
+                uploadedImage.style.top = (newTop / paperHeight * 100) + '%';
+            }
+            if (isResizing) {
+                let newLeft = startLeft;
+                let newTop = startTop;
+                let newWidth = startWidth;
+                let newHeight = startHeight;
+                if (resizeDir.includes('e')) {
+                    newWidth = Math.min(paperWidth - startLeft, Math.max(50, startWidth + dx));
+                }
+                if (resizeDir.includes('s')) {
+                    newHeight = Math.min(paperHeight - startTop, Math.max(50, startHeight + dy));
+                }
+                if (resizeDir.includes('w')) {
+                    newLeft = Math.max(0, Math.min(startLeft + dx, startLeft + startWidth - 50));
+                    newWidth = startWidth - (newLeft - startLeft);
+                }
+                if (resizeDir.includes('n')) {
+                    newTop = Math.max(0, Math.min(startTop + dy, startTop + startHeight - 50));
+                    newHeight = startHeight - (newTop - startTop);
+                }
+                if (newLeft + newWidth > paperWidth) newWidth = paperWidth - newLeft;
+                if (newTop + newHeight > paperHeight) newHeight = paperHeight - newTop;
+                if (newWidth < 50) newWidth = 50;
+                if (newHeight < 50) newHeight = 50;
+                uploadedImage.style.left = (newLeft / paperWidth * 100) + '%';
+                uploadedImage.style.top = (newTop / paperHeight * 100) + '%';
+                uploadedImage.style.width = (newWidth / paperWidth * 100) + '%';
+                uploadedImage.style.height = (newHeight / paperHeight * 100) + '%';
+            }
+        }
+
+        function onMouseUp() {
+            isDragging = false;
+            isResizing = false;
+            document.removeEventListener('mousemove', onMouseMove);
+            document.removeEventListener('mouseup', onMouseUp);
+        }
+
+        // 保存照片区域设置到服务器
+        saveSettingsButton.addEventListener('click', async function() {
+            if (uploadedImage.style.display === 'none') return;
+            const paperRect = paper.getBoundingClientRect();
+            const imgRect = uploadedImage.getBoundingClientRect();
+            const box = {
+                left: (imgRect.left - paperRect.left) / paperRect.width,
+                top: (imgRect.top - paperRect.top) / paperRect.height,
+                width: imgRect.width / paperRect.width,
+                height: imgRect.height / paperRect.height
+            };
+            try {
+                const res = await fetch('/save-config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ box })
+                });
+                if (res.ok) {
+                    alert('照片区域设置已保存，所有用户将同步更新！');
+                } else {
+                    alert('保存失败，请重试');
+                }
+            } catch (err) {
+                console.error('保存配置失败:', err);
+                alert('保存失败，请检查网络');
+            }
+        });
+    </script>
+</body>
+</html>
